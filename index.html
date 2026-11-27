@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CBLE Lookup Drill</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#141b23; --line:#243040; --text:#e6edf3;
+    --dim:#8b98a5; --accent:#4aa8ff; --good:#2ecc71; --warn:#f1c40f; --bad:#e74c3c;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    min-height:100vh; padding:24px;
+  }
+  .wrap{width:100%; max-width:720px}
+  h1{font-size:26px; margin:0 0 4px; letter-spacing:-.3px}
+  .sub{color:var(--dim); font-size:14px; margin:0 0 24px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:24px}
+  .hide{display:none !important}
+
+  /* ---------- setup ---------- */
+  label{display:block; font-size:13px; color:var(--dim); margin-bottom:6px; text-transform:uppercase; letter-spacing:.6px}
+  textarea{
+    width:100%; min-height:150px; background:#0e141a; color:var(--text);
+    border:1px solid var(--line); border-radius:8px; padding:12px;
+    font:14px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; resize:vertical;
+  }
+  textarea:focus{outline:none; border-color:var(--accent)}
+  .row{display:flex; gap:12px; align-items:center; margin-top:16px; flex-wrap:wrap}
+  .row.spread{justify-content:space-between}
+  button{
+    background:var(--accent); color:#04101c; border:0; border-radius:8px;
+    padding:13px 22px; font-size:15px; font-weight:650; cursor:pointer;
+    transition:filter .15s, transform .06s;
+  }
+  button:hover{filter:brightness(1.1)}
+  button:active{transform:translateY(1px)}
+  button.ghost{background:transparent; color:var(--dim); border:1px solid var(--line); font-weight:500}
+  button.ghost:hover{color:var(--text); border-color:var(--dim)}
+  button.big{width:100%; padding:20px; font-size:17px}
+  .count{font-size:13px; color:var(--dim)}
+
+  /* ---------- drill ---------- */
+  .timer{
+    font:700 72px/1 ui-monospace,SFMono-Regular,Consolas,monospace;
+    text-align:center; margin:16px 0 4px; letter-spacing:-2px;
+    transition:color .2s;
+  }
+  .timer.good{color:var(--good)} .timer.warn{color:var(--warn)} .timer.bad{color:var(--bad)}
+  .target{
+    text-align:center; font:600 34px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;
+    color:var(--accent); margin:24px 0 8px; word-break:break-word;
+  }
+  .hint{text-align:center; color:var(--dim); font-size:14px; margin-bottom:24px}
+  .progress{height:4px; background:var(--line); border-radius:2px; overflow:hidden; margin-bottom:20px}
+  .progress > i{display:block; height:100%; background:var(--accent); width:0; transition:width .3s}
+  kbd{
+    background:#0e141a; border:1px solid var(--line); border-bottom-width:2px;
+    border-radius:5px; padding:2px 7px; font:12px ui-monospace,monospace; color:var(--dim);
+  }
+
+  /* ---------- results ---------- */
+  .stats{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:24px}
+  .stat{background:#0e141a; border:1px solid var(--line); border-radius:10px; padding:14px; text-align:center}
+  .stat b{display:block; font-size:24px; letter-spacing:-.5px}
+  .stat span{font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.7px}
+  .stat.ok b{color:var(--good)} .stat.mid b{color:var(--warn)} .stat.no b{color:var(--bad)}
+  table{width:100%; border-collapse:collapse; font-size:14px}
+  th{text-align:left; color:var(--dim); font-weight:500; font-size:11px;
+     text-transform:uppercase; letter-spacing:.6px; padding:8px 10px; border-bottom:1px solid var(--line)}
+  td{padding:9px 10px; border-bottom:1px solid #1b2430}
+  td.n{font:14px ui-monospace,monospace}
+  tr.slow td.n{color:var(--bad)}
+  tr.warn td.n{color:var(--warn)}
+  .tag{font-size:11px; padding:2px 8px; border-radius:20px; font-weight:600}
+  .tag.bad{background:rgba(231,76,60,.15); color:var(--bad)}
+  .tag.warn{background:rgba(241,196,15,.15); color:var(--warn)}
+  .foot{margin-top:20px; font-size:12px; color:var(--dim); text-align:center}
+  .history{margin-top:28px; border-top:1px solid var(--line); padding-top:16px}
+  .history h3{font-size:13px; text-transform:uppercase; letter-spacing:.7px; color:var(--dim); margin:0 0 10px}
+  .hrow{display:flex; justify-content:space-between; font-size:13px; padding:6px 0; border-bottom:1px solid #1b2430}
+  .hrow span:last-child{font-family:ui-monospace,monospace; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ SETUP ============ -->
+  <section id="setup">
+    <h1>CBLE Lookup Drill</h1>
+    <p class="sub">Type a section, find it in your CFR, hit the button. Target: <b>under 30 seconds</b> each.</p>
+
+    <div class="card">
+      <label for="pool">Your section list — one per line</label>
+      <textarea id="pool" spellcheck="false"></textarea>
+      <div class="row spread">
+        <span class="count" id="poolCount">0 sections</span>
+        <div class="row" style="margin:0">
+          <button class="ghost" id="resetBtn">Reset to starter list</button>
+          <button id="startBtn">Start drill</button>
+        </div>
+      </div>
+      <div class="row"><span class="count">Lines starting with <code>#</code> are ignored. Format: <code>141.11 — Entry required</code></span></div>
+    </div>
+
+    <div class="history" id="historyBox"></div>
+  </section>
+
+  <!-- ============ DRILL ============ -->
+  <section id="drill" class="hide">
+    <h1>Find this section</h1>
+    <p class="sub" id="drillSub">Look it up in your CFR. Press <kbd>Space</kbd> the instant you land on it.</p>
+
+    <div class="card">
+      <div class="progress"><i id="bar"></i></div>
+      <div class="timer good" id="timer">0.0</div>
+      <div class="target" id="target">—</div>
+      <div class="hint" id="hint">press Space when found</div>
+      <button class="big" id="foundBtn">Found it</button>
+      <div class="row" style="justify-content:center; margin-top:14px">
+        <button class="ghost" id="quitBtn">End drill</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RESULTS ============ -->
+  <section id="results" class="hide">
+    <h1>Drill complete</h1>
+    <p class="sub" id="resSub"></p>
+    <div class="card">
+      <div class="stats">
+        <div class="stat" id="sAvg"><b>—</b><span>avg / lookup</span></div>
+        <div class="stat" id="sTotal"><b>—</b><span>total time</span></div>
+        <div class="stat" id="sSlow"><b>—</b><span>over 30s</span></div>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Section</th><th>Time</th><th></th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="row" style="margin-top:20px">
+        <button id="againBtn">Run it again</button>
+        <button class="ghost" id="backBtn">Edit list</button>
+      </div>
+      <div class="foot">Slow lookups are the ones to tab. Speed comes from reps, not recall.</div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+"use strict";
+
+const STARTER = `# Part 141 — Entry of Merchandise
+141.0 — Scope
+141.1 — Definitions
+141.4 — Entry of merchandise required
+141.11 — Entry required
+141.19 — Entry summary
+141.31 — Consignee
+141.41 — Actual owner
+141.42 — Evidence of right to make entry
+141.46 — Bill of lading
+141.61 — Invoices
+141.81 — Release of merchandise
+
+# Part 142 — Entry Process
+142.1 — Definitions
+142.2 — Time of entry
+142.11 — Entry summary
+142.12 — Entry summary — required information
+142.13 — Verification of documentation
+142.16 — Bond
+142.21 — Consignee
+142.22 — Proof of ownership
+142.43 — Release of merchandise
+
+# Part 143 — Special Permit for Immediate Delivery
+143.0 — Scope
+143.1 — Eligibility
+143.2 — Application
+143.3 — Issuance
+143.11 — Immediate delivery
+143.21 — Entry summary
+143.22 — Bond`;
+
+const LS_POOL = "cble.pool.v1";
+const LS_HIST = "cble.history.v1";
+
+const $ = id => document.getElementById(id);
+const clock = ms => (ms / 1000).toFixed(1);
+
+function parsePool(text) {
+  return text.split("\n")
+    .map(l => l.trim())
+    .filter(l => l && !l.startsWith("#"));
+}
+
+function shuffle(a) {
+  const r = a.slice();
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  return r;
+}
+
+/* ---------------- state ---------------- */
+let queue = [];
+let results = [];
+let t0 = 0;
+let raf = 0;
+let current = "";
+const TOTAL = 10;
+
+/* ---------------- setup screen ---------------- */
+function initSetup() {
+  const saved = localStorage.getItem(LS_POOL);
+  $("pool").value = saved || STARTER;
+  refreshCount();
+  renderHistory();
+  $("setup").classList.remove("hide");
+  $("drill").classList.add("hide");
+  $("results").classList.add("hide");
+}
+
+function refreshCount() {
+  const n = parsePool($("pool").value).length;
+  $("poolCount").textContent = n + (n === 1 ? " section" : " sections");
+  $("startBtn").disabled = n < 2;
+}
+
+$("pool").addEventListener("input", refreshCount);
+$("resetBtn").addEventListener("click", () => {
+  $("pool").value = STARTER;
+  refreshCount();
+});
+$("backBtn").addEventListener("click", initSetup);
+$("againBtn").addEventListener("click", startDrill);
+$("startBtn").addEventListener("click", startDrill);
+
+/* ---------------- drill ---------------- */
+function startDrill() {
+  const pool = parsePool($("pool").value);
+  if (pool.length < 2) return;
+
+  localStorage.setItem(LS_POOL, $("pool").value);
+
+  const n = Math.min(TOTAL, pool.length);
+  queue = shuffle(pool).slice(0, n);
+  results = [];
+
+  $("setup").classList.add("hide");
+  $("results").classList.add("hide");
+  $("drill").classList.remove("hide");
+
+  nextLookup();
+}
+
+function nextLookup() {
+  if (!queue.length) return finish();
+
+  current = queue.shift();
+  $("target").textContent = current;
+  $("hint").textContent = "press Space when found";
+  $("bar").style.width = ((TOTAL - queue.length - 1) / TOTAL * 100) + "%";
+  $("drillSub").textContent =
+    `Lookup ${TOTAL - queue.length} of ${Math.min(TOTAL, results.length + queue.length + 1)} — references only, no guessing.`;
+
+  t0 = performance.now();
+  cancelAnimationFrame(raf);
+  tick();
+}
+
+function tick() {
+  const ms = performance.now() - t0;
+  const el = $("timer");
+  el.textContent = clock(ms);
+  el.className = "timer " + (ms < 15000 ? "good" : ms < 30000 ? "warn" : "bad");
+  raf = requestAnimationFrame(tick);
+}
+
+function record() {
+  const ms = performance.now() - t0;
+  cancelAnimationFrame(raf);
+  results.push({ section: current, ms });
+  nextLookup();
+}
+
+$("foundBtn").addEventListener("click", record);
+
+document.addEventListener("keydown", e => {
+  if ($("drill").classList.contains("hide")) return;
+  if (e.code === "Space" || e.key === " ") { e.preventDefault(); record(); }
+  if (e.key === "Escape") endEarly();
+});
+
+$("quitBtn").addEventListener("click", endEarly);
+
+function endEarly() {
+  cancelAnimationFrame(raf);
+  if (!results.length) { initSetup(); return; }
+  finish();
+}
+
+/* ---------------- results ---------------- */
+function finish() {
+  cancelAnimationFrame(raf);
+  $("drill").classList.add("hide");
+  $("results").classList.remove("hide");
+
+  const total = results.reduce((s, r) => s + r.ms, 0);
+  const avg = total / results.length;
+  const slow = results.filter(r => r.ms > 30000).length;
+
+  $("resSub").textContent =
+    `${results.length} lookups · target under 30s each · exam clock is 3:22 per question`;
+
+  $("sAvg").className = "stat " + (avg < 15000 ? "ok" : avg < 30000 ? "mid" : "no");
+  $("sAvg").querySelector("b").textContent = clock(avg) + "s";
+
+  $("sTotal").className = "stat";
+  $("sTotal").querySelector("b").textContent = clock(total) + "s";
+
+  $("sSlow").className = "stat " + (slow === 0 ? "ok" : "no");
+  $("sSlow").querySelector("b").textContent = slow;
+
+  const tb = $("tbody");
+  tb.innerHTML = "";
+  results.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    if (r.ms > 30000) tr.className = "slow";
+    else if (r.ms > 15000) tr.className = "warn";
+
+    const tag = r.ms > 30000
+      ? '<span class="tag bad">tab this</span>'
+      : r.ms > 15000 ? '<span class="tag warn">close</span>' : "";
+
+    tr.innerHTML =
+      `<td class="n">${i + 1}</td><td>${escapeHtml(r.section)}</td>` +
+      `<td class="n">${clock(r.ms)}s</td><td>${tag}</td>`;
+    tb.appendChild(tr);
+  });
+
+  saveHistory({ when: Date.now(), count: results.length, avg, total, slow });
+  renderHistory();
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* ---------------- history ---------------- */
+function saveHistory(entry) {
+  let h = [];
+  try { h = JSON.parse(localStorage.getItem(LS_HIST) || "[]"); } catch {}
+  h.unshift(entry);
+  localStorage.setItem(LS_HIST, JSON.stringify(h.slice(0, 12)));
+}
+
+function renderHistory() {
+  let h = [];
+  try { h = JSON.parse(localStorage.getItem(LS_HIST) || "[]"); } catch {}
+  const box = $("historyBox");
+  if (!h.length) { box.innerHTML = ""; return; }
+
+  box.innerHTML = "<h3>Recent drills</h3>" + h.map(e => {
+    const d = new Date(e.when).toLocaleDateString(undefined,
+      { month: "short", day: "numeric" });
+    return `<div class="hrow"><span>${d} · ${e.count} lookups</span>` +
+           `<span>avg ${clock(e.avg)}s · ${e.slow} slow</span></div>`;
+  }).join("");
+}
+
+initSetup();
+</script>
+</body>
+</html>
